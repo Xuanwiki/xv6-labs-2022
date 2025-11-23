@@ -5,6 +5,8 @@
 #include "memlayout.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "syscall.h"
+#include "sysinfo.h"
 
 uint64
 sys_exit(void)
@@ -38,10 +40,10 @@ sys_wait(void)
 uint64
 sys_sbrk(void)
 {
-  uint64 addr;
+  int addr;
   int n;
 
-  argint(0, &n);
+  argint(0, &n);  // 移除返回值检查
   addr = myproc()->sz;
   if(growproc(n) < 0)
     return -1;
@@ -88,4 +90,37 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64
+sys_trace(void)
+{
+  int mask;
+  
+  // 正确的方式：argint 函数通过指针参数返回结果
+  // 如果参数获取失败，argint 会设置错误标志
+  argint(0, &mask);
+  
+  myproc()->trace_mask = mask;
+  return 0;
+}
+
+uint64
+sys_sysinfo(void)
+{
+  uint64 addr;  // user pointer to struct sysinfo
+  struct sysinfo info;
+  struct proc *p = myproc();
+  
+  argaddr(0, &addr);
+  
+  // Fill in the sysinfo struct
+  info.freemem = get_freemem();
+  info.nproc = get_nproc();
+  
+  // Copy the struct back to user space
+  if(copyout(p->pagetable, addr, (char *)&info, sizeof(info)) < 0)
+    return -1;
+  
+  return 0;
 }
